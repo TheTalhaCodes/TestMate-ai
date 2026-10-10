@@ -26,7 +26,7 @@ def _ask_groq(prompt: str, system: str) -> str:
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         raise RuntimeError("GROQ_API_KEY manquante dans .env")
-    client = Groq(api_key=api_key)
+    client = OpenAI(base_url="https://api.groq.com/openai/v1",api_key=api_key)
     resp = client.chat.completions.create(
         model="openai/gpt-oss-120b",
         messages=[
@@ -52,7 +52,7 @@ def _ask_ollama(prompt: str, system: str) -> str:
     
     client = OpenAI(base_url="http://localhost:11434/v1", api_key="EMPTY")
     resp = client.chat.completions.create(
-        model="qwen2.5-coder:7b",
+        model="qwen3:8b",
         messages=[
             {"role": "system", "content": system},
             {"role": "user", "content": prompt},

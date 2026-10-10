@@ -33,11 +33,11 @@ def generate_tests(source: str) -> dict:
         - 'analysis': la structure extraite du code
         - 'raw_length': la longueur de la réponse brute du LLM
     """
-    analysis = analyze_code(source)
-    prompt = build_user_prompt(source, analysis)
+    analysis = analyze_code(source) # analyse le code source pour extraire sa structure (fonctions, classes, imports)
+    prompt = build_user_prompt(source, analysis) #construit le prompt utilisateur à partir du code source et de son analyse
 
-    raw = ask_llm(prompt, system=SYSTEM_PROMPT)
-    tests = clean_llm_output(raw)
+    raw = ask_llm(prompt, system=SYSTEM_PROMPT) # envoie le prompt au LLM configuré et récupère la réponse brute
+    tests = clean_llm_output(raw) # nettoie la réponse brute pour ne garder que le code des tests
 
     return {
         "tests": tests,
