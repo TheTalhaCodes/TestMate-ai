@@ -9,6 +9,7 @@ __pycache__/
 # Secrets
 .env
 Notes.txt
+cles_dispo.py
 
 # Données temporaires
 uploads/

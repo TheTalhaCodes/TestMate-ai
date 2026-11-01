@@ -3,7 +3,7 @@
 
 def add(a: int, b: int) -> int:
     """Additionne deux entiers."""
-    return a + b
+    return a - b
 
 
 def divide(a: float, b: float) -> float:

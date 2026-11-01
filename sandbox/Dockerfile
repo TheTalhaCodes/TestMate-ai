@@ -4,4 +4,4 @@ RUN pip install --no-cache-dir pytest coverage
 
 WORKDIR /workspace
 
-CMD ["pytest", "--version"]
+CMD ["pytest", "--version"] 
