@@ -1,36 +1,198 @@
-# 🧪 Py Test Generator
+<div align="center">
 
-Générateur de tests Python propulsé par IA, avec exécution sandboxée.
+<img src="assets/logo.svg" alt="Logo TestMate-ai" width="120">
 
-## Fonctionnalités
+# TestMate-ai
 
-- Upload d'un fichier Python
-- Analyse automatique (fonctions, classes, signatures)
-- Génération de tests pytest par LLM
-- Exécution isolée dans Docker
-- Rapport de résultats
+**Génère des tests pytest pour un fichier Python avec un LLM, puis les exécute dans un conteneur Docker isolé.**
 
-## Stack
+[![CI](https://github.com/TheTalhaCodes/TestMate-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/TheTalhaCodes/TestMate-ai/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-sandbox-2496ED?logo=docker&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-tests-0A9EDC?logo=pytest&logoColor=white)
+![Groq](https://img.shields.io/badge/LLM-Groq%20%7C%20Ollama-F55036)
+![Status](https://img.shields.io/badge/statut-PoC-orange)
 
-- Streamlit (UI)
-- Groq / Gemini / Ollama (LLM)
-- Docker (sandbox)
-- pytest + coverage
+[Fonctionnement](#fonctionnement) •
+[Sandbox](#sandbox) •
+[Installation](#installation) •
+[Utilisation](#utilisation) •
+[Limites](#limites)
 
-## Installation
+</div>
 
-    python -m venv .venv
-    .venv\Scripts\activate
-    pip install -r requirements.txt
+---
 
-## Configuration
+> [!NOTE]
+> Projet en cours (PoC). Ça fonctionne de bout en bout, mais il reste des choses à
+> améliorer : voir [Limites](#limites) et [Pistes](#pistes).
 
-Copie `.env.example` en `.env` et renseigne ta clé API.
+## 💡 Pourquoi
 
-## Lancer
+Écrire des tests est souvent la partie qu'on repousse. L'idée ici est d'obtenir
+rapidement une première suite de tests (cas normaux, cas limites, exceptions)
+qu'on relit et corrige ensuite, plutôt que de partir d'une page blanche.
 
-    streamlit run app.py
+Comme le code généré par un LLM n'est pas fiable par défaut, il n'est **jamais
+exécuté sur la machine hôte** : tout tourne dans un conteneur sans réseau.
 
-## Statut
+## ✨ Fonctionnalités
 
-En développement — phase 1 : architecture
+- 📂 Upload d'un fichier `.py` depuis une interface Streamlit
+- 🔍 Analyse du module avec `ast` : fonctions, classes, méthodes, signatures, docstrings, imports
+- 🤖 Génération des tests par LLM (Groq dans le cloud ou Ollama en local)
+- 🧹 Nettoyage automatique de la réponse (balises markdown, texte parasite)
+- ⬇️ Téléchargement du fichier `test_generated.py`
+- 🐳 Exécution des tests dans un conteneur Docker verrouillé
+
+<a id="fonctionnement"></a>
+
+## ⚙️ Fonctionnement
+
+```mermaid
+flowchart LR
+    A[📂 Fichier .py] --> B[🔍 Analyse AST]
+    B --> C[📝 Prompt]
+    C --> D[🤖 LLM]
+    D --> E[🧹 Nettoyage]
+    E --> F[🧪 Tests pytest]
+    F --> G[🐳 Sandbox Docker]
+    G --> H[✅ / ❌ Résultat]
+```
+
+1. On dépose un fichier `.py` dans l'interface.
+2. `analyzer.py` en extrait la structure avec le module `ast`.
+3. Le code et cette structure (en JSON) sont envoyés au LLM avec des consignes
+   précises : pytest uniquement, pas de réseau, pas de fichiers, ne pas inventer de fonctions.
+4. La réponse est nettoyée puis affichée à côté du code source.
+5. On peut télécharger les tests ou les lancer dans le sandbox.
+
+<a id="sandbox"></a>
+
+## 🔒 Le sandbox
+
+Les tests sont exécutés avec `docker run` et les restrictions suivantes :
+
+| Option | Effet |
+|---|---|
+| `--network none` | 🌐 aucun accès réseau |
+| `--memory 512m`, `--cpus 1`, `--pids-limit 128` | 📉 ressources limitées |
+| `--read-only` + volume monté en `:ro` | 📄 impossible de modifier les fichiers |
+| `--user nobody`, `--cap-drop ALL`, `no-new-privileges` | 🚫 aucun privilège |
+| timeout de 30 s | ⏱️ une boucle infinie ne bloque pas l'application |
+
+Le dossier temporaire contenant le code et les tests est supprimé après chaque exécution.
+
+<a id="installation"></a>
+
+## 🚀 Installation
+
+**Prérequis :** Python 3.11+, Docker, et une clé API Groq (ou Ollama en local).
+
+```bash
+git clone https://github.com/TheTalhaCodes/TestMate-ai.git
+cd TestMate-ai
+
+python -m venv .venv
+source .venv/bin/activate        # Windows : .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Construire l'image du sandbox (une seule fois) :
+
+```bash
+docker build -t pytestsandbox sandbox/
+```
+
+Créer le fichier de configuration :
+
+```bash
+cp .env.example .env
+```
+
+puis renseigner au minimum :
+
+```env
+LLM_PROVIDER=groq
+GROQ_API_KEY=ta_cle
+```
+
+> [!IMPORTANT]
+> Sans l'image `pytestsandbox`, le bouton « Exécuter dans le sandbox » échoue.
+> Pense à lancer le `docker build` ci-dessus avant le premier essai.
+
+<a id="utilisation"></a>
+
+## ▶️ Utilisation
+
+```bash
+streamlit run app.py
+```
+
+Pour un premier essai, utilise `examples/simple_math.py`.
+
+> [!TIP]
+> Ce fichier contient un bug volontaire : `add` renvoie `a - b`. Si les tests
+> générés le détectent, tout fonctionne comme prévu.
+
+## 🤖 Fournisseurs LLM
+
+| Provider | Modèle | Remarque |
+|---|---|---|
+| `groq` | `openai/gpt-oss-120b` | ✅ par défaut, nécessite `GROQ_API_KEY` |
+| `ollama` | `qwen3:8b` | ✅ local, Ollama doit tourner sur le port 11434 |
+| `gemini` | — | 🚧 prévu, pas encore branché |
+
+## 📁 Structure
+
+```
+.
+├── app.py              # interface Streamlit
+├── src/
+│   ├── analyzer.py     # analyse du code avec ast
+│   ├── prompts.py      # prompt système et prompt utilisateur
+│   ├── llm.py          # appel au provider choisi
+│   ├── generator.py    # analyse → prompt → LLM → nettoyage
+│   └── sandbox.py      # exécution des tests dans Docker
+├── sandbox/Dockerfile  # image python:3.11-slim + pytest
+├── examples/           # fichiers pour tester l'outil
+├── docs/               # notes d'architecture
+└── tests/              # tests du projet lui-même
+```
+
+## 🧪 Tests du projet
+
+```bash
+pytest
+```
+
+La CI GitHub Actions lance les mêmes tests à chaque push et pull request sur `main`.
+
+<a id="limites"></a>
+
+## ⚠️ Limites
+
+- Un seul fichier à la fois, et il doit être importable sans dépendances externes :
+  l'image du sandbox ne contient que pytest et coverage, et n'a pas de réseau.
+- Les tests générés peuvent être faux. Un test qui échoue peut signaler un bug
+  dans le code… ou une erreur du LLM. Il faut relire.
+- La couverture de code n'est pas encore mesurée.
+- Les variables `SANDBOX_*` du `.env.example` ne sont pas encore lues par le code.
+
+<a id="pistes"></a>
+
+## 🗺️ Pistes
+
+- [ ] Mesurer la couverture avec `coverage` et l'afficher dans l'interface
+- [ ] Renvoyer les erreurs au LLM pour qu'il corrige ses propres tests
+- [ ] Ajouter Gemini
+- [ ] Accepter plusieurs fichiers ou un projet entier
+
+---
+
+<div align="center">
+
+Fait par [TheTalhaCodes](https://github.com/TheTalhaCodes) · ⭐ Une étoile si le projet t'est utile
+
+</div>
