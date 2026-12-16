@@ -3,6 +3,24 @@ import subprocess
 import tempfile
 import uuid
 
+IMAGE = "pytestsandbox"
+
+
+def _check_docker() -> str | None:
+    """Retourne un message d'erreur si Docker ou l'image manque, sinon None."""
+    try:
+        r = subprocess.run(
+            ["docker", "image", "inspect", IMAGE],
+            capture_output=True, text=True, timeout=10,
+        )
+    except FileNotFoundError:
+        return "Docker n'est pas installé ou pas dans le PATH."
+    except subprocess.TimeoutExpired:
+        return "Docker ne répond pas (le démon est-il lancé ?)."
+    if r.returncode != 0:
+        return (f"Image '{IMAGE}' introuvable. "
+                f"Construis-la avec : docker build -t {IMAGE} sandbox/")
+    return None
 
 def run_in_sandbox(
     source: str,
@@ -14,6 +32,11 @@ def run_in_sandbox(
     Returns:
         dict avec les clés : stdout, stderr, returncode, success
     """
+    
+    error = _check_docker()
+    if error:
+        return {"stdout": "", "stderr": error, "returncode": -1, "success": False}
+
     run_id = uuid.uuid4().hex[:8]
     tmpdir = tempfile.mkdtemp(prefix=f"sandbox_{run_id}_")
 

@@ -1,5 +1,5 @@
 from src.generator import clean_llm_output
-
+from src.generator import ensure_module_import
 
 # --- Nettoyage markdown ---
 
@@ -66,3 +66,19 @@ def test_clean_empty_string():
 
 def test_clean_only_whitespace():
     assert clean_llm_output("   \n\n   ") == ""
+
+
+
+def test_ensure_import_added_when_missing():
+    tests = "def test_a():\n    assert module_under_test.add(1, 2) == 3"
+    assert ensure_module_import(tests).startswith("import module_under_test\n")
+
+
+def test_ensure_import_kept_when_present():
+    tests = "import module_under_test\n\ndef test_a():\n    pass"
+    assert ensure_module_import(tests) == tests
+
+
+def test_ensure_import_kept_with_from_import():
+    tests = "from module_under_test import add\n\ndef test_a():\n    pass"
+    assert ensure_module_import(tests) == tests

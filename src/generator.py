@@ -4,6 +4,14 @@ from src.llm import ask_llm
 from src.analyzer import analyze_code
 from src.prompts import SYSTEM_PROMPT, build_user_prompt
 
+IMPORT_LINE = "import module_under_test"
+
+
+def ensure_module_import(tests: str) -> str:
+    """Ajoute l'import du module testé si le LLM l'a oublié."""
+    if re.search(r"^\s*(import|from)\s+module_under_test\b", tests, re.MULTILINE):
+        return tests
+    return f"{IMPORT_LINE}\n{tests}"
 
 def clean_llm_output(raw: str) -> str:
     """Retire les balises markdown et le bruit autour du code."""
