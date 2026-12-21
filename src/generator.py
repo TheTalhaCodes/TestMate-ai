@@ -4,6 +4,7 @@ from src.llm import ask_llm
 from src.analyzer import analyze_code
 from src.prompts import SYSTEM_PROMPT, build_user_prompt
 
+
 IMPORT_LINE = "import module_under_test"
 
 
@@ -12,6 +13,7 @@ def ensure_module_import(tests: str) -> str:
     if re.search(r"^\s*(import|from)\s+module_under_test\b", tests, re.MULTILINE):
         return tests
     return f"{IMPORT_LINE}\n{tests}"
+
 
 def clean_llm_output(raw: str) -> str:
     """Retire les balises markdown et le bruit autour du code."""
@@ -45,7 +47,7 @@ def generate_tests(source: str) -> dict:
     prompt = build_user_prompt(source, analysis) #construit le prompt utilisateur à partir du code source et de son analyse
 
     raw = ask_llm(prompt, system=SYSTEM_PROMPT) # envoie le prompt au LLM configuré et récupère la réponse brute
-    tests = clean_llm_output(raw) # nettoie la réponse brute pour ne garder que le code des tests
+    tests = ensure_module_import(clean_llm_output(raw)) # nettoie la réponse et ajoute l'import du module si besoin
 
     return {
         "tests": tests,

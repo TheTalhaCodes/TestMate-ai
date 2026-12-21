@@ -3,7 +3,7 @@ from pathlib import Path
 from src.generator import generate_tests
 from src.sandbox import run_in_sandbox
 
-st.set_page_config(page_title="Py Test Generator", layout="wide")
+st.set_page_config(page_title="TestMate-ai", layout="wide")
 st.title("🧪 Générateur de tests Python")
 
 # Upload

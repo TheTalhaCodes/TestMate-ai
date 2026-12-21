@@ -22,6 +22,7 @@ def _check_docker() -> str | None:
                 f"Construis-la avec : docker build -t {IMAGE} sandbox/")
     return None
 
+
 def run_in_sandbox(
     source: str,
     tests: str,
@@ -32,7 +33,6 @@ def run_in_sandbox(
     Returns:
         dict avec les clés : stdout, stderr, returncode, success
     """
-    
     error = _check_docker()
     if error:
         return {"stdout": "", "stderr": error, "returncode": -1, "success": False}
@@ -62,7 +62,7 @@ def run_in_sandbox(
             "--security-opt", "no-new-privileges",
             "-v", f"{tmpdir}:/workspace:ro",
             "-w", "/workspace",
-            "pytestsandbox",
+            IMAGE,
             "pytest", "-v", "--tb=short", "test_generated.py",
         ]
 

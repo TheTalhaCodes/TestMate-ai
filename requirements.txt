@@ -6,3 +6,6 @@ docker
 pytest
 coverage
 astunparse
+fastapi
+uvicorn
+httpx
