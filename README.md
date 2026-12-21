@@ -9,11 +9,13 @@
 [![CI](https://github.com/TheTalhaCodes/TestMate-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/TheTalhaCodes/TestMate-ai/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-API%20REST-009688?logo=fastapi&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-sandbox-2496ED?logo=docker&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-tests-0A9EDC?logo=pytest&logoColor=white)
 ![Groq](https://img.shields.io/badge/LLM-Groq%20%7C%20Ollama-F55036)
 ![Status](https://img.shields.io/badge/statut-PoC-orange)
 
+[Architecture](#architecture) •
 [Fonctionnement](#fonctionnement) •
 [Sandbox](#sandbox) •
 [Installation](#installation) •
@@ -40,11 +42,25 @@ exécuté sur la machine hôte** : tout tourne dans un conteneur sans réseau.
 ## ✨ Fonctionnalités
 
 - 📂 Upload d'un fichier `.py` depuis une interface Streamlit
+- 🔌 API REST FastAPI (`/analyze`, `/generate`, `/run`) utilisable par n'importe quel programme
 - 🔍 Analyse du module avec `ast` : fonctions, classes, méthodes, signatures, docstrings, imports
 - 🤖 Génération des tests par LLM (Groq dans le cloud ou Ollama en local)
 - 🧹 Nettoyage automatique de la réponse (balises markdown, texte parasite)
 - ⬇️ Téléchargement du fichier `test_generated.py`
 - 🐳 Exécution des tests dans un conteneur Docker verrouillé
+
+<a id="architecture"></a>
+
+## 🏗️ Architecture
+
+<div align="center">
+<img src="assets/architecture.svg" alt="Architecture de TestMate-ai : Streamlit appelle l'API FastAPI en HTTP" width="900">
+</div>
+
+L'interface Streamlit (frontend) ne contient aucune logique : elle appelle l'API
+FastAPI (backend) en HTTP via `api_client.py`. C'est l'API qui parle au LLM et à
+Docker. Les deux parties peuvent donc tourner sur des machines différentes.
+Détails dans [docs/architecture.md](docs/architecture.md).
 
 <a id="fonctionnement"></a>
 
@@ -118,6 +134,9 @@ LLM_PROVIDER=groq
 GROQ_API_KEY=ta_cle
 ```
 
+`API_URL` (adresse de l'API pour l'interface) est facultatif : par défaut
+`http://127.0.0.1:8000`. Ne le change que si l'API tourne ailleurs.
+
 > [!IMPORTANT]
 > Sans l'image `pytestsandbox`, le bouton « Exécuter dans le sandbox » échoue.
 > Pense à lancer le `docker build` ci-dessus avant le premier essai.
@@ -126,9 +145,19 @@ GROQ_API_KEY=ta_cle
 
 ## ▶️ Utilisation
 
+Il faut **deux terminaux**, ouverts dans le dossier du projet avec l'environnement activé.
+
 ```bash
+# Terminal 1 : l'API (backend)
+uvicorn api.main:app --reload
+
+# Terminal 2 : l'interface (frontend)
 streamlit run app.py
 ```
+
+La barre latérale de l'interface indique si l'API est joignable.
+La documentation interactive de l'API est sur http://127.0.0.1:8000/docs
+(voir [docs/api.md](docs/api.md)).
 
 Pour un premier essai, utilise `examples/simple_math.py`.
 
@@ -148,7 +177,11 @@ Pour un premier essai, utilise `examples/simple_math.py`.
 
 ```
 .
-├── app.py              # interface Streamlit
+├── app.py              # interface Streamlit (frontend)
+├── api_client.py       # client HTTP : seul lien entre l'interface et l'API
+├── api/
+│   ├── main.py         # API FastAPI : /health /analyze /generate /run
+│   └── schemas.py      # formes des requêtes et réponses (Pydantic)
 ├── src/
 │   ├── analyzer.py     # analyse du code avec ast
 │   ├── prompts.py      # prompt système et prompt utilisateur
@@ -157,7 +190,8 @@ Pour un premier essai, utilise `examples/simple_math.py`.
 │   └── sandbox.py      # exécution des tests dans Docker
 ├── sandbox/Dockerfile  # image python:3.11-slim + pytest
 ├── examples/           # fichiers pour tester l'outil
-├── docs/               # notes d'architecture
+├── docs/               # architecture et guide de l'API
+├── assets/             # logo et schéma d'architecture
 └── tests/              # tests du projet lui-même
 ```
 
