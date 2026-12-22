@@ -48,6 +48,7 @@ exécuté sur la machine hôte** : tout tourne dans un conteneur sans réseau.
 - 🧹 Nettoyage automatique de la réponse (balises markdown, texte parasite)
 - ⬇️ Téléchargement du fichier `test_generated.py`
 - 🐳 Exécution des tests dans un conteneur Docker verrouillé
+- 📦 Tout se lance avec une seule commande : `docker compose up --build`
 
 <a id="architecture"></a>
 
@@ -94,15 +95,32 @@ Les tests sont exécutés avec `docker run` et les restrictions suivantes :
 |---|---|
 | `--network none` | 🌐 aucun accès réseau |
 | `--memory 512m`, `--cpus 1`, `--pids-limit 128` | 📉 ressources limitées |
-| `--read-only` + volume monté en `:ro` | 📄 impossible de modifier les fichiers |
+| `--read-only` + dossiers en mémoire (`--tmpfs`) | 📄 rien n'est écrit sur le disque |
 | `--user nobody`, `--cap-drop ALL`, `no-new-privileges` | 🚫 aucun privilège |
 | timeout de 30 s | ⏱️ une boucle infinie ne bloque pas l'application |
 
-Le dossier temporaire contenant le code et les tests est supprimé après chaque exécution.
+Le code et les tests sont envoyés au conteneur par son entrée standard : aucun dossier
+de la machine n'est partagé, et tout disparaît avec le conteneur.
 
 <a id="installation"></a>
 
 ## 🚀 Installation
+
+### Avec Docker Compose (le plus simple)
+
+**Prérequis :** Docker et une clé API Groq (ou Ollama en local).
+
+```bash
+git clone https://github.com/TheTalhaCodes/TestMate-ai.git
+cd TestMate-ai
+cp .env.example .env             # puis renseigner GROQ_API_KEY
+docker compose up --build
+```
+
+L'interface est sur http://localhost:8501 et l'API sur http://localhost:8000/docs.
+Détails et limites de sécurité dans [docs/docker.md](docs/docker.md).
+
+### Sans Compose (pour développer)
 
 **Prérequis :** Python 3.11+, Docker, et une clé API Groq (ou Ollama en local).
 
@@ -145,7 +163,7 @@ GROQ_API_KEY=ta_cle
 
 ## ▶️ Utilisation
 
-Il faut **deux terminaux**, ouverts dans le dossier du projet avec l'environnement activé.
+Avec Compose, tout est déjà lancé. Sinon, il faut **deux terminaux**, ouverts dans le dossier du projet avec l'environnement activé.
 
 ```bash
 # Terminal 1 : l'API (backend)
@@ -189,8 +207,11 @@ Pour un premier essai, utilise `examples/simple_math.py`.
 │   ├── generator.py    # analyse → prompt → LLM → nettoyage
 │   └── sandbox.py      # exécution des tests dans Docker
 ├── sandbox/Dockerfile  # image python:3.11-slim + pytest
+├── Dockerfile          # images de l'API et de l'interface
+├── docker-compose.yml  # lance l'API, l'interface et prépare le sandbox
+├── scripts/            # vérification de bout en bout (smoke test)
 ├── examples/           # fichiers pour tester l'outil
-├── docs/               # architecture et guide de l'API
+├── docs/               # architecture, guide de l'API, Docker et CI
 ├── assets/             # logo et schéma d'architecture
 └── tests/              # tests du projet lui-même
 ```
@@ -201,7 +222,8 @@ Pour un premier essai, utilise `examples/simple_math.py`.
 pytest
 ```
 
-La CI GitHub Actions lance les mêmes tests à chaque push et pull request sur `main`.
+À chaque push et pull request sur `main`, la CI GitHub Actions lance ces tests, puis
+construit les images, démarre Compose et exécute de vrais tests dans le sandbox.
 
 <a id="limites"></a>
 

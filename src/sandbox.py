@@ -1,6 +1,6 @@
-import shutil
+import io
 import subprocess
-import tempfile
+import tarfile
 import uuid
 
 IMAGE = "pytestsandbox"
@@ -18,9 +18,39 @@ def _check_docker() -> str | None:
     except subprocess.TimeoutExpired:
         return "Docker ne répond pas (le démon est-il lancé ?)."
     if r.returncode != 0:
+        if "connect" in r.stderr.lower():
+            return "Impossible de joindre Docker (le démon est-il lancé ?)."
         return (f"Image '{IMAGE}' introuvable. "
                 f"Construis-la avec : docker build -t {IMAGE} sandbox/")
     return None
+
+
+def _make_archive(source: str, tests: str) -> bytes:
+    """Range le code et les tests dans une archive tar, en mémoire.
+
+    On l'envoie au conteneur par son entrée standard, au lieu de monter un
+    dossier avec -v. Avec -v, Docker cherche le dossier sur la machine hôte :
+    quand l'API tourne elle-même dans un conteneur, il ne le trouve pas.
+    """
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for filename, content in (
+            ("module_under_test.py", source),
+            ("test_generated.py", tests),
+        ):
+            data = content.encode("utf-8")
+            info = tarfile.TarInfo(filename)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def _kill_container(name: str) -> None:
+    """Arrête un conteneur resté actif (sans erreur s'il est déjà terminé)."""
+    try:
+        subprocess.run(["docker", "kill", name], capture_output=True, timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def run_in_sandbox(
@@ -37,55 +67,47 @@ def run_in_sandbox(
     if error:
         return {"stdout": "", "stderr": error, "returncode": -1, "success": False}
 
-    run_id = uuid.uuid4().hex[:8]
-    tmpdir = tempfile.mkdtemp(prefix=f"sandbox_{run_id}_")
+    name = f"testmate_sandbox_{uuid.uuid4().hex[:8]}"
+    cmd = [
+        "docker", "run", "--rm", "-i",
+        "--name", name,
+        "--network", "none",
+        "--memory", "512m",
+        "--cpus", "1",
+        "--pids-limit", "128",
+        "--read-only",
+        "--tmpfs", "/tmp:size=64m",
+        "--tmpfs", "/workspace:size=16m,mode=1777",
+        "--user", "nobody",
+        "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges",
+        "-w", "/workspace",
+        IMAGE,
+        "sh", "-c",
+        "tar -xf - && exec pytest -v --tb=short -p no:cacheprovider test_generated.py",
+    ]
 
     try:
-        module_path = f"{tmpdir}/module_under_test.py"
-        test_path = f"{tmpdir}/test_generated.py"
-
-        with open(module_path, "w", encoding="utf-8") as f:
-            f.write(source)
-        with open(test_path, "w", encoding="utf-8") as f:
-            f.write(tests)
-
-        cmd = [
-            "docker", "run", "--rm",
-            "--network", "none",
-            "--memory", "512m",
-            "--cpus", "1",
-            "--pids-limit", "128",
-            "--read-only",
-            "--tmpfs", "/tmp:size=64m",
-            "--user", "nobody",
-            "--cap-drop", "ALL",
-            "--security-opt", "no-new-privileges",
-            "-v", f"{tmpdir}:/workspace:ro",
-            "-w", "/workspace",
-            IMAGE,
-            "pytest", "-v", "--tb=short", "test_generated.py",
-        ]
-
         result = subprocess.run(
             cmd,
+            input=_make_archive(source, tests),
             capture_output=True,
-            text=True,
             timeout=timeout,
         )
-
-        return {
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-            "returncode": result.returncode,
-            "success": result.returncode == 0,
-        }
-
     except subprocess.TimeoutExpired:
+        # Le timeout n'arrête que la commande « docker run » : sans ce kill,
+        # le conteneur continuerait à tourner en arrière-plan.
+        _kill_container(name)
         return {
             "stdout": "",
             "stderr": f"Timeout dépassé ({timeout}s)",
             "returncode": -1,
             "success": False,
         }
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
+
+    return {
+        "stdout": result.stdout.decode("utf-8", errors="replace"),
+        "stderr": result.stderr.decode("utf-8", errors="replace"),
+        "returncode": result.returncode,
+        "success": result.returncode == 0,
+    }

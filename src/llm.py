@@ -22,7 +22,7 @@ def ask_llm(prompt: str, system: str = DEFAULT_SYSTEM) -> str:
 
 
 def _ask_groq(prompt: str, system: str) -> str:
-    
+
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         raise RuntimeError("GROQ_API_KEY manquante dans .env")
@@ -38,7 +38,7 @@ def _ask_groq(prompt: str, system: str) -> str:
     return resp.choices[0].message.content
 
 # def _ask_gemini(prompt: str, system: str) -> str:
-    
+
 #     api_key = os.getenv("GEMINI_API_KEY")
 #     if not api_key:
 #         raise RuntimeError("GEMINI_API_KEY manquante dans .env")
@@ -49,8 +49,10 @@ def _ask_groq(prompt: str, system: str) -> str:
 
 
 def _ask_ollama(prompt: str, system: str) -> str:
-    
-    client = OpenAI(base_url="http://localhost:11434/v1", api_key="EMPTY")
+
+    # OLLAMA_URL permet de joindre Ollama depuis un conteneur (voir docker-compose.yml)
+    base_url = os.getenv("OLLAMA_URL", "http://localhost:11434/v1")
+    client = OpenAI(base_url=base_url, api_key="EMPTY")
     resp = client.chat.completions.create(
         model="qwen3:8b",
         messages=[

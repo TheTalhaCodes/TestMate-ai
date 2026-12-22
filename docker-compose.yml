@@ -1,0 +1,62 @@
+# Lance tout TestMate-ai avec une seule commande :
+#     docker compose up --build
+#
+# Interface : http://localhost:8501
+# API       : http://localhost:8000/docs
+
+name: testmate-ai
+
+services:
+  # Construit l'image du sandbox, puis s'arrête aussitôt : c'est normal.
+  # L'API crée ensuite un conteneur neuf à partir de cette image à chaque /run.
+  sandbox-image:
+    build: ./sandbox
+    image: pytestsandbox
+    command: ["true"]
+    network_mode: none
+
+  api:
+    build:
+      context: .
+      target: api
+    env_file:
+      - path: .env
+        required: false   # sans .env, tout marche sauf /generate
+    environment:
+      # Dans un conteneur, « localhost » désigne le conteneur lui-même.
+      # host.docker.internal désigne ta machine, là où tourne Ollama.
+      OLLAMA_URL: http://host.docker.internal:11434/v1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # nécessaire sous Linux
+    volumes:
+      # Permet à l'API de demander à Docker de lancer le sandbox.
+      # Attention : cela donne à l'API un accès complet au moteur Docker.
+      # À réserver à une machine de développement (voir docs/docker.md).
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "127.0.0.1:8000:8000"   # 127.0.0.1 : accessible depuis ta machine seulement
+    depends_on:
+      sandbox-image:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  ui:
+    build:
+      context: .
+      target: ui
+    environment:
+      API_URL: http://api:8000   # « api » = nom du service ci-dessus
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
