@@ -57,3 +57,4 @@ class HealthResponse(BaseModel):
 
     status: str
     version: str
+    sandbox_enabled: bool

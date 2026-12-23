@@ -11,7 +11,9 @@ from dotenv import load_dotenv
 
 from api_client import ApiClient, ApiError
 
-load_dotenv()  # permet de régler API_URL dans le fichier .env
+# API_URL et API_TOKEN viennent du fichier .env en local, et des « Secrets » sur
+# Streamlit Cloud, qui les transforme en variables d'environnement.
+load_dotenv()
 
 st.set_page_config(page_title="TestMate-ai", layout="wide")
 
@@ -26,18 +28,37 @@ client = get_client()
 
 st.title("🧪 Générateur de tests Python")
 
-# --- Barre latérale : état de l'API -------------------------------------
+# --- État de l'API ----------------------------------------------------------
+def get_health() -> dict | None:
+    """Renvoie la réponse de /health, ou None si l'API est injoignable."""
+    try:
+        return client.health()
+    except ApiError:
+        return None
+
+
+health = get_health()
+if health is None and not client.is_local:
+    # API hébergée gratuitement : elle s'endort après quelques minutes sans visite.
+    with st.spinner("L'API se réveille, cela peut prendre une minute..."):
+        client.wait_until_up()
+    health = get_health()
+
+# Si l'API ne répond pas, on laisse le bouton : le clic affichera l'erreur.
+sandbox_enabled = health is None or health.get("sandbox_enabled", True)
+
 with st.sidebar:
     st.subheader("Backend")
     st.caption(f"API : `{client.base_url}`")
-    if client.is_up():
+    if health is not None:
         st.success("API en ligne")
     else:
         st.error("API injoignable")
-        st.markdown(
-            "Lance-la dans un autre terminal :\n\n"
-            "```\nuvicorn api.main:app --reload\n```"
-        )
+        if client.is_local:
+            st.markdown(
+                "Lance-la dans un autre terminal :\n\n"
+                "```\nuvicorn api.main:app --reload\n```"
+            )
     st.button("🔄 Revérifier")
 
 # --- Upload ---------------------------------------------------------------
@@ -81,7 +102,14 @@ if uploaded:
             file_name="test_generated.py",
         )
 
-        if st.button("▶️ Exécuter dans le sandbox"):
+        if not sandbox_enabled:
+            st.info(
+                "L'exécution des tests est désactivée dans la version en ligne, "
+                "car elle demande Docker. Pour les lancer chez toi, enregistre ton "
+                "code sous le nom `module_under_test.py` à côté de "
+                "`test_generated.py`, puis lance `pytest test_generated.py`."
+            )
+        elif st.button("▶️ Exécuter dans le sandbox"):
             run_result = None
             with st.spinner("Exécution dans Docker (via l'API)..."):
                 try:

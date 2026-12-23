@@ -159,6 +159,10 @@ GROQ_API_KEY=ta_cle
 > Sans l'image `pytestsandbox`, le bouton « Exécuter dans le sandbox » échoue.
 > Pense à lancer le `docker build` ci-dessus avant le premier essai.
 
+### En ligne, gratuitement
+
+L'API se déploie sur Vercel (ou Render) et l'interface sur Streamlit Community Cloud. Guide pas à pas : [docs/deploiement.md](docs/deploiement.md).
+
 <a id="utilisation"></a>
 
 ## ▶️ Utilisation
@@ -199,6 +203,7 @@ Pour un premier essai, utilise `examples/simple_math.py`.
 ├── api_client.py       # client HTTP : seul lien entre l'interface et l'API
 ├── api/
 │   ├── main.py         # API FastAPI : /health /analyze /generate /run
+│   ├── settings.py     # réglages : jeton, sandbox, taille maximum
 │   └── schemas.py      # formes des requêtes et réponses (Pydantic)
 ├── src/
 │   ├── analyzer.py     # analyse du code avec ast
@@ -209,9 +214,12 @@ Pour un premier essai, utilise `examples/simple_math.py`.
 ├── sandbox/Dockerfile  # image python:3.11-slim + pytest
 ├── Dockerfile          # images de l'API et de l'interface
 ├── docker-compose.yml  # lance l'API, l'interface et prépare le sandbox
+├── vercel.json         # déploiement de l'API sur Vercel
+├── pyproject.toml      # point d'entrée et dépendances de l'API pour Vercel
+├── render.yaml         # variante : déploiement de l'API sur Render
 ├── scripts/            # vérification de bout en bout (smoke test)
 ├── examples/           # fichiers pour tester l'outil
-├── docs/               # architecture, guide de l'API, Docker et CI
+├── docs/               # architecture, API, Docker et CI, déploiement
 ├── assets/             # logo et schéma d'architecture
 └── tests/              # tests du projet lui-même
 ```
@@ -233,6 +241,8 @@ construit les images, démarre Compose et exécute de vrais tests dans le sandbo
   l'image du sandbox ne contient que pytest et coverage, et n'a pas de réseau.
 - Les tests générés peuvent être faux. Un test qui échoue peut signaler un bug
   dans le code… ou une erreur du LLM. Il faut relire.
+- En ligne, l'exécution des tests est désactivée : elle demande Docker, que les
+  hébergeurs gratuits ne fournissent pas. Elle marche en local.
 - La couverture de code n'est pas encore mesurée.
 - Les variables `SANDBOX_*` du `.env.example` ne sont pas encore lues par le code.
 

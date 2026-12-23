@@ -50,6 +50,7 @@ services:
       target: ui
     environment:
       API_URL: http://api:8000   # « api » = nom du service ci-dessus
+      API_TOKEN: ${API_TOKEN:-}  # même jeton que l'API ; vide en local
     ports:
       - "127.0.0.1:8501:8501"
     depends_on:

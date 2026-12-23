@@ -1,6 +1,6 @@
 import os
 from dotenv import load_dotenv
-from openai import OpenAI
+from openai import APIStatusError, OpenAI
 from groq import Groq
 
 load_dotenv() #charge le fichier .env
@@ -8,6 +8,10 @@ load_dotenv() #charge le fichier .env
 PROVIDER = os.getenv("LLM_PROVIDER", "groq").lower() #lit la variable LLM_PROVIDER dans .env. Si elle n'existe pas, elle utilise "groq" par défaut.
 
 DEFAULT_SYSTEM = "You are a Python testing expert."
+
+
+class LLMQuotaError(RuntimeError):
+    """Le quota du fournisseur LLM est atteint, ou la demande est trop grosse."""
 
 
 def ask_llm(prompt: str, system: str = DEFAULT_SYSTEM) -> str:
@@ -27,14 +31,28 @@ def _ask_groq(prompt: str, system: str) -> str:
     if not api_key:
         raise RuntimeError("GROQ_API_KEY manquante dans .env")
     client = OpenAI(base_url="https://api.groq.com/openai/v1",api_key=api_key)
-    resp = client.chat.completions.create(
-        model="openai/gpt-oss-120b",
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.2,
-    )
+    try:
+        resp = client.chat.completions.create(
+            model="openai/gpt-oss-120b",
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.2,
+        )
+    except APIStatusError as err:
+        # On ne recopie pas le message de Groq : il peut contenir des
+        # informations sur le compte, et l'API est publique.
+        if err.status_code == 429:
+            raise LLMQuotaError(
+                "Quota gratuit de Groq atteint. Réessaie dans une minute, "
+                "ou demain si la limite du jour est dépassée."
+            ) from err
+        if err.status_code == 413:
+            raise LLMQuotaError(
+                "Ce fichier est trop long pour le quota gratuit de Groq."
+            ) from err
+        raise RuntimeError(f"Groq a répondu avec une erreur {err.status_code}.") from err
     return resp.choices[0].message.content
 
 # def _ask_gemini(prompt: str, system: str) -> str:

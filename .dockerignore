@@ -1,6 +1,7 @@
 # Fichiers jamais envoyés à Docker pendant le build.
 # Important pour .env : la clé Groq ne doit pas finir dans une image.
 .env
+.streamlit/secrets.toml
 .git/
 .github/
 .venv/

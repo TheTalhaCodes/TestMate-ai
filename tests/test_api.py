@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 import api.main
 from api.main import app
+from src.llm import LLMQuotaError
 
 client = TestClient(app)
 
@@ -125,3 +126,63 @@ def test_run_timeout_too_large_returns_422():
 def test_run_missing_tests_returns_422():
     r = client.post("/run", json={"source": CODE})
     assert r.status_code == 422
+
+
+# --- Réglages de la version en ligne ----------------------------------------
+
+def test_health_reports_sandbox_state(monkeypatch):
+    monkeypatch.delenv("SANDBOX_ENABLED", raising=False)
+    assert client.get("/health").json()["sandbox_enabled"] is True
+    monkeypatch.setenv("SANDBOX_ENABLED", "false")
+    assert client.get("/health").json()["sandbox_enabled"] is False
+
+
+def test_run_disabled_returns_503_without_running_anything(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("le sandbox ne doit pas être appelé")
+
+    monkeypatch.setenv("SANDBOX_ENABLED", "false")
+    monkeypatch.setattr(api.main, "run_in_sandbox", forbidden)
+    r = client.post("/run", json={"source": CODE, "tests": TESTS})
+    assert r.status_code == 503
+    assert "désactivée" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("route", ["/analyze", "/generate", "/run"])
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer faux"}])
+def test_token_required_when_configured(monkeypatch, fake_llm, route, headers):
+    monkeypatch.setenv("API_TOKEN", "bon-jeton")
+    r = client.post(route, json={"source": CODE, "tests": TESTS}, headers=headers)
+    assert r.status_code == 401
+    assert fake_llm == []
+
+
+def test_good_token_is_accepted(monkeypatch, fake_llm):
+    monkeypatch.setenv("API_TOKEN", "bon-jeton")
+    r = client.post("/generate", json={"source": CODE},
+                    headers={"Authorization": "Bearer bon-jeton"})
+    assert r.status_code == 200
+
+
+def test_health_stays_open_with_token(monkeypatch):
+    """Render appelle /health sans jeton pour savoir si l'API est en vie."""
+    monkeypatch.setenv("API_TOKEN", "bon-jeton")
+    assert client.get("/health").status_code == 200
+
+
+def test_generate_too_long_returns_413_without_calling_llm(monkeypatch, fake_llm):
+    monkeypatch.setenv("MAX_SOURCE_CHARS", "10")
+    r = client.post("/generate", json={"source": CODE})
+    assert r.status_code == 413
+    assert "maximum 10" in r.json()["detail"]
+    assert fake_llm == []
+
+
+def test_generate_quota_returns_429(monkeypatch):
+    def quota(prompt, system=None):
+        raise LLMQuotaError("Quota gratuit de Groq atteint.")
+
+    monkeypatch.setattr("src.generator.ask_llm", quota)
+    r = client.post("/generate", json={"source": CODE})
+    assert r.status_code == 429
+    assert "Quota" in r.json()["detail"]
