@@ -43,7 +43,8 @@ Le même code marche aussi sans Compose, avec `uvicorn` lancé à la main.
 
 Partager le socket donne à l'API le contrôle complet de Docker, donc en pratique
 de la machine. C'est acceptable en local, parce que les ports ne sont ouverts que
-sur `127.0.0.1`. **Il ne faut pas déployer ce fichier tel quel sur un serveur public.**
+sur `127.0.0.1`. **Il ne faut pas déployer ce fichier tel quel sur un serveur public** :
+pour la mise en ligne, voir [deploiement.md](deploiement.md).
 
 Le code testé, lui, n'a jamais accès au socket : il tourne dans le sandbox, sans
 réseau ni privilèges.

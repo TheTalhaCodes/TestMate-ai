@@ -11,11 +11,13 @@ Avantages de ce découpage (« frontend » / « backend ») :
 - chaque partie se teste séparément.
 
 L'adresse de l'API se règle avec la variable d'environnement API_URL
-(par défaut http://127.0.0.1:8000).
+(par défaut http://127.0.0.1:8000). Si l'API est protégée, son jeton se règle
+avec API_TOKEN.
 """
 from __future__ import annotations
 
 import os
+import time
 from typing import Any
 
 import httpx
@@ -27,6 +29,9 @@ DEFAULT_API_URL = "http://127.0.0.1:8000"
 TIMEOUT_DEFAULT = 10.0
 TIMEOUT_GENERATE = 120.0
 RUN_MARGIN = 15.0  # temps en plus du timeout pytest, pour lancer Docker
+# Un hébergeur gratuit endort l'API quand personne ne l'utilise. Render annonce
+# environ une minute de réveil ; on garde de la marge.
+TIMEOUT_WAKE_UP = 120.0
 
 
 class ApiError(Exception):
@@ -54,9 +59,9 @@ class ApiClient:
 
     # --- Les routes -------------------------------------------------------
 
-    def health(self) -> dict[str, Any]:
+    def health(self, timeout: float = 3.0) -> dict[str, Any]:
         """GET /health : l'API est-elle en vie ?"""
-        return self._request("GET", "/health", timeout=3.0)
+        return self._request("GET", "/health", timeout=timeout)
 
     def analyze(self, source: str) -> dict[str, Any]:
         """POST /analyze : structure du code (fonctions, classes, imports)."""
@@ -85,19 +90,40 @@ class ApiClient:
         except ApiError:
             return False
 
+    @property
+    def is_local(self) -> bool:
+        """True si l'API tourne sur cette machine, False si elle est hébergée."""
+        return httpx.URL(self.base_url).host in ("127.0.0.1", "localhost")
+
+    def wait_until_up(self, max_wait: float = TIMEOUT_WAKE_UP, pause: float = 2.0) -> bool:
+        """Attend que l'API se réveille. True dès qu'elle répond, False sinon."""
+        deadline = time.monotonic() + max_wait
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                self.health(timeout=remaining)
+                return True
+            except ApiError:
+                time.sleep(pause)
+        return False
+
     # --- La mécanique commune ---------------------------------------------
 
     def _request(self, method: str, path: str, timeout: float = TIMEOUT_DEFAULT,
                  **kwargs: Any) -> dict[str, Any]:
         """Envoie la requête et transforme chaque problème en ApiError claire."""
+        token = os.getenv("API_TOKEN", "").strip()
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
         try:
-            response = self._http.request(method, path, timeout=timeout, **kwargs)
+            response = self._http.request(
+                method, path, timeout=timeout, headers=headers, **kwargs
+            )
         except httpx.ConnectError:
-            raise ApiError(
-                f"Impossible de joindre l'API à {self.base_url}. "
-                "Est-elle lancée ? Dans un autre terminal : "
-                "uvicorn api.main:app --reload"
-            ) from None
+            hint = (
+                "Est-elle lancée ? Dans un autre terminal : uvicorn api.main:app --reload"
+                if self.is_local
+                else "Réessaie dans une minute."
+            )
+            raise ApiError(f"Impossible de joindre l'API à {self.base_url}. {hint}") from None
         except httpx.TimeoutException:
             raise ApiError(
                 f"L'API n'a pas répondu à temps ({timeout:.0f} s) sur {path}."

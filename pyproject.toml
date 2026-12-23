@@ -1,0 +1,21 @@
+# Sert uniquement au déploiement de l'API sur Vercel (voir docs/deploiement.md).
+# En local, dans la CI, sur Render et sur Streamlit Cloud, c'est requirements.txt
+# qui est utilisé.
+
+[project]
+name = "testmate-ai-api"
+version = "0.2.0"
+description = "API REST de TestMate-ai"
+requires-python = ">=3.11"
+# Seulement ce dont l'API a besoin. Avec Streamlit et le reste de requirements.txt,
+# on approcherait la limite de 500 Mo de Vercel.
+dependencies = [
+    "fastapi",
+    "groq",
+    "openai",
+    "python-dotenv",
+]
+
+[tool.vercel]
+# Sans cette ligne, Vercel prendrait app.py, qui est l'interface Streamlit.
+entrypoint = "api.main:app"

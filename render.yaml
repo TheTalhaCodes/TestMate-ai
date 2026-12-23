@@ -1,0 +1,27 @@
+# Déploiement de l'API sur Render, offre gratuite (voir docs/deploiement.md).
+# Dans Render : New > Blueprint, puis choisir ce dépôt.
+
+services:
+  - type: web
+    name: testmate-api
+    runtime: python
+    plan: free            # à ne pas retirer : sans cette ligne, l'offre est payante
+    region: oregon        # Streamlit Cloud est aussi hébergé aux États-Unis
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass   # redéploie seulement si la CI est verte
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: LLM_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false         # Render demande la valeur : jamais de clé dans Git
+      - key: API_TOKEN
+        generateValue: true # Render invente un jeton aléatoire
+      - key: SANDBOX_ENABLED
+        value: "false"      # pas de Docker chez Render
+      - key: MAX_SOURCE_CHARS
+        value: "8000"       # Groq gratuit : 8 000 tokens par minute

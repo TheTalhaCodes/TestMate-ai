@@ -8,6 +8,7 @@ pas seulement par l'interface Streamlit.
 | Fichier | Rôle |
 |---|---|
 | `api/main.py` | Crée l'application FastAPI et définit les 4 routes. Chaque route appelle le code existant de `src/`. |
+| `api/settings.py` | Lit les réglages dans l'environnement : jeton, sandbox, taille maximum. |
 | `api/schemas.py` | Décrit la forme des données reçues et renvoyées (modèles Pydantic). Une requête mal formée est refusée automatiquement avec une erreur 422. |
 | `tests/test_api.py` | Teste chaque route avec `TestClient`, en remplaçant le LLM et Docker par des faux. |
 
@@ -15,13 +16,21 @@ pas seulement par l'interface Streamlit.
 
 | Méthode | Route | Reçoit | Renvoie |
 |---|---|---|---|
-| GET | `/health` | rien | `{"status": "ok"}` : l'API est en vie |
+| GET | `/health` | rien | `status`, `version`, et `sandbox_enabled` : l'exécution est-elle disponible ? |
 | POST | `/analyze` | `{"source": "..."}` | fonctions, classes, imports (AST, sans LLM) |
 | POST | `/generate` | `{"source": "..."}` | les tests pytest générés par le LLM |
 | POST | `/run` | `{"source": "...", "tests": "...", "timeout": 30}` | stdout, stderr, success (sandbox Docker) |
 
 Codes d'erreur : **422** si le code Python est invalide ou si un champ manque,
-**502** si le LLM échoue (clé API manquante, quota, réseau).
+**429** si le quota de Groq est atteint, **502** si le LLM échoue autrement
+(clé API manquante, réseau).
+
+Trois autres codes n'apparaissent que si on active les réglages de la version en
+ligne (voir [deploiement.md](deploiement.md)) : **401** sans le bon jeton, **413** si
+le fichier est trop long, **503** sur `/run` quand le sandbox est désactivé.
+
+Si `API_TOKEN` est réglé, chaque requête (sauf `/health`) doit contenir l'en-tête
+`Authorization: Bearer <jeton>`. Dans `/docs`, clique sur **Authorize** pour le saisir.
 
 ## Lancer l'API
 
